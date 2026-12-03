@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Расписание</title>
+<style>
+:root{color-scheme:dark;--bg:#000;--card:#161618;--tx:#fff;--mut:#8e8e93;--gr:#30d158;--bl:#0a84ff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,Roboto,"Segoe UI",sans-serif}
+body{padding:14px}
+.card{background:var(--card);border-radius:28px;padding:20px;display:flex;gap:18px;flex-wrap:wrap}
+.hd{width:100%;display:flex;justify-content:space-between;align-items:center}
+.hd h1{font-size:24px;margin:0}
+.hd span{color:var(--mut);font-size:14px}
+.list{flex:1 1 200px;min-width:190px}
+.row{display:flex;gap:12px;padding:6px 0;font-size:17px;font-weight:600;opacity:.55}
+.row i{font-style:normal;color:var(--mut);font-weight:400;width:48px;flex:none}
+.row.now{opacity:1;color:var(--gr)}
+.row.next{opacity:1}
+.info{flex:1 1 150px}
+.lb{color:var(--mut);font-size:14px}
+.big{font-size:44px;font-weight:800;line-height:1.1;margin:2px 0 14px}
+.big.g{color:var(--gr)}
+.sm{font-size:15px;color:var(--mut)}
+button{background:#2c2c2e;color:#fff;border:0;border-radius:12px;padding:10px 14px;font-size:15px}
+button.p{background:var(--bl)}
+#ed{display:none;margin-top:14px}
+textarea{width:100%;min-height:150px;background:#1c1c1e;color:#fff;border:1px solid #333;border-radius:12px;padding:10px;font:15px/1.5 monospace}
+.days{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}
+.days button.on{background:var(--bl)}
+h3{margin:14px 0 4px;font-size:16px}
+p.h{color:var(--mut);font-size:13px;margin:2px 0 6px}
+.gear{margin-top:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="hd"><h1>Расписание</h1><span id="dt"></span></div>
+  <div class="list" id="list"></div>
+  <div class="info" id="info"></div>
+</div>
+<div class="gear"><button id="gb">⚙ Загрузить расписание</button></div>
+
+<div id="ed" class="card" style="display:none;flex-direction:column">
+  <h3>Заполнить по фото</h3>
+  <p class="h">Ключ Gemini API (хранится только на этом телефоне). Фото уроков и звонков можно слать по очереди.</p>
+  <input id="key" type="password" placeholder="Ключ API" style="width:100%;background:#1c1c1e;color:#fff;border:1px solid #333;border-radius:12px;padding:10px;font-size:15px">
+  <div style="display:flex;gap:10px;align-items:center;margin-top:8px"><button id="pb">📷 Загрузить фото</button><span id="st" class="sm"></span></div>
+  <input type="file" id="fl" accept="image/*" style="display:none">
+  <h3>Расписание звонков</h3>
+  <p class="h">Каждая строка: начало-конец, например 08:30-09:15</p>
+  <textarea id="bells"></textarea>
+  <h3>Уроки по дням</h3>
+  <p class="h">Выбери день и впиши уроки по одному в строке (по порядку)</p>
+  <div class="days" id="days"></div>
+  <textarea id="lessons"></textarea>
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="p" id="sv">Сохранить</button><button id="cl">Закрыть</button></div>
+</div>
+
+<script>
+var KEY='sched_v1';
+var DN=['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+var SH=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+var MN=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+var def={bells:"08:30-09:15\n09:25-10:10\n10:20-11:05\n11:15-12:00\n12:10-12:55\n13:05-13:50",
+ days:{1:"Алгебра\nРусский язык\nФизика\nИстория\nАнглийский\nГеометрия",2:"Литература\nХимия\nБиология\nГеография\nФизкультура",3:"",4:"",5:"",6:"",0:""}};
+var S=load();
+function load(){try{var r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return JSON.parse(JSON.stringify(def))}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function bells(){var o=[];S.bells.split("\n").forEach(function(l){var m=l.match(/(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/);if(m)o.push([+m[1]*60+ +m[2],+m[3]*60+ +m[4]])});return o}
+function p2(n){return (n<10?"0":"")+n}
+function fm(m){return p2(Math.floor(m/60))+":"+p2(m%60)}
+function dur(m){m=Math.ceil(m);if(m>=60)return Math.floor(m/60)+" ч "+(m%60)+" мин";return m+" мин"}
+function render(){
+  var d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60;
+  document.getElementById('dt').textContent=DN[d.getDay()]+", "+d.getDate()+" "+MN[d.getMonth()];
+  var B=bells(),L=(S.days[d.getDay()]||"").split("\n").map(function(s){return s.trim()}).filter(Boolean);
+  var cur=-1,nxt=-1;
+  for(var i=0;i<L.length&&i<B.length;i++){
+    if(now>=B[i][0]&&now<B[i][1]){cur=i;break}
+    if(now<B[i][0]){nxt=i;break}
+  }
+  var h="";
+  L.forEach(function(n,i){var t=B[i]?fm(B[i][0]):"--:--";var c=i===cur?"now":(i===nxt?"next":"");h+='<div class="row '+c+'"><i>'+t+'</i><span>'+esc(n)+'</span></div>'});
+  if(!L.length)h='<div class="sm">Сегодня уроков нет</div>';
+  document.getElementById('list').innerHTML=h;
+  var x="";
+  if(cur>=0){
+    x+='<div class="lb">Сейчас урок</div><div class="big g">'+esc(L[cur])+'</div>';
+    x+='<div class="lb">До конца урока</div><div class="big">'+dur(B[cur][1]-now)+'</div>';
+    if(L[cur+1]&&B[cur+1])x+='<div class="sm">Дальше: '+esc(L[cur+1])+' в '+fm(B[cur+1][0])+'</div>';
+  }else if(nxt>=0){
+    x+='<div class="lb">'+(nxt===0?'До первого урока':'Перемена, до урока')+'</div><div class="big">'+dur(B[nxt][0]-now)+'</div>';
+    x+='<div class="lb">Следующий</div><div class="big g" style="font-size:30px">'+esc(L[nxt])+'</div><div class="sm">начало в '+fm(B[nxt][0])+'</div>';
+  }else{
+    x+='<div class="lb">Уроки закончились</div><div class="big g" style="font-size:30px">Свободен 🎉</div>';
+  }
+  document.getElementById('info').innerHTML=x;
+}
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+var sel=new Date().getDay();
+function drawDays(){var h="";[1,2,3,4,5,6,0].forEach(function(k){h+='<button data-d="'+k+'" class="'+(k===sel?'on':'')+'">'+SH[k]+'</button>'});
+  var el=document.getElementById('days');el.innerHTML=h;
+  [].forEach.call(el.children,function(b){b.onclick=function(){S.days[sel]=document.getElementById('lessons').value;sel=+b.dataset.d;drawDays();document.getElementById('lessons').value=S.days[sel]||""}});}
+document.getElementById('gb').onclick=function(){var e=document.getElementById('ed');e.style.display='flex';document.getElementById('bells').value=S.bells;document.getElementById('lessons').value=S.days[sel]||"";drawDays();e.scrollIntoView()};
+document.getElementById('cl').onclick=function(){document.getElementById('ed').style.display='none'};
+document.getElementById('sv').onclick=function(){S.bells=document.getElementById('bells').value;S.days[sel]=document.getElementById('lessons').value;save();document.getElementById('ed').style.display='none';render()};
+function st(t){document.getElementById('st').textContent=t}
+try{document.getElementById('key').value=localStorage.getItem('gkey')||''}catch(e){}
+document.getElementById('pb').onclick=function(){document.getElementById('fl').click()};
+document.getElementById('fl').onchange=async function(e){
+  var f=e.target.files[0];if(!f)return;
+  var k=document.getElementById('key').value.trim();
+  if(!k){st('Вставь ключ');return}
+  try{localStorage.setItem('gkey',k)}catch(x){}
+  st('Читаю фото…');
+  try{
+    var b64=await new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(r.result.split(',')[1])};r.onerror=rej;r.readAsDataURL(f)});
+    var prompt='На фото школьное расписание уроков и/или расписание звонков. Верни только JSON такого вида: {"bells":["08:30-09:15","09:25-10:10"],"days":{"1":["Алгебра","Физика"],"2":[]}}. Ключи days: 1=Пн,2=Вт,3=Ср,4=Чт,5=Пт,6=Сб,0=Вс. bells — время начала-конца каждого урока по порядку, 24-часовой формат. Если чего-то нет на фото, оставь пустой массив или пустой объект. Названия уроков пиши как на фото, без номеров.';
+    var resp=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':k},body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:f.type||'image/jpeg',data:b64}}]}],generationConfig:{responseMimeType:'application/json'}})});
+    var j=await resp.json();
+    if(!resp.ok)throw new Error((j.error&&j.error.message)||resp.status);
+    var t=j.candidates[0].content.parts[0].text;
+    var o=JSON.parse(t.replace(/```json|```/g,''));
+    if(o.bells&&o.bells.length)S.bells=o.bells.join('\n');
+    if(o.days)for(var d in o.days){if(o.days[d]&&o.days[d].length)S.days[d]=o.days[d].join('\n')}
+    save();
+    document.getElementById('bells').value=S.bells;
+    document.getElementById('lessons').value=S.days[sel]||'';
+    st('Готово, проверь и нажми «Сохранить»');render();
+  }catch(err){st('Ошибка: '+err.message)}
+  e.target.value='';
+};
+render();setInterval(render,15000);
+</script>
+</body>
+</html>
